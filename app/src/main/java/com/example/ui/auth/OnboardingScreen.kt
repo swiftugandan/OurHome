@@ -16,10 +16,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import com.example.R
+import com.example.ui.components.LiveQrScannerModal
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -353,6 +355,7 @@ fun HouseholdSetupScreen(
     var householdName by remember { mutableStateOf("") }
     var inviteCode by remember { mutableStateOf("") }
     var isScanningQr by remember { mutableStateOf(false) }
+    var showLiveScanner by remember { mutableStateOf(false) }
     var qrStatus by remember { mutableStateOf<String?>(null) }
     var qrCameraUri by remember { mutableStateOf<Uri?>(null) }
 
@@ -365,7 +368,9 @@ fun HouseholdSetupScreen(
             qrStatus = "Reading invite code from QR / screenshot..."
             try {
                 val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri))
+                    ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, _, _ ->
+                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    }
                 } else {
                     @Suppress("DEPRECATION")
                     MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
@@ -399,17 +404,33 @@ fun HouseholdSetupScreen(
         if (success && uri != null) processQrUri(uri)
     }
 
+    fun launchCameraSnapshotFallback() {
+        val dir = File(context.cacheDir, "captures").apply { mkdirs() }
+        val file = File(dir, "qr_${System.currentTimeMillis()}.jpg")
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        qrCameraUri = uri
+        qrTakePicture.launch(uri)
+    }
+
     val qrCameraPermission = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            val dir = File(context.cacheDir, "captures").apply { mkdirs() }
-            val file = File(dir, "qr_${System.currentTimeMillis()}.jpg")
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            qrCameraUri = uri
-            qrTakePicture.launch(uri)
+            showLiveScanner = true
         } else {
             qrStatus = "Camera permission denied. Choose a QR screenshot or type the 6-character code."
+        }
+    }
+
+    fun openQrScanner() {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            showLiveScanner = true
+        } else {
+            qrCameraPermission.launch(Manifest.permission.CAMERA)
         }
     }
 
@@ -566,7 +587,9 @@ fun HouseholdSetupScreen(
                         Box(
                             modifier = Modifier
                                 .size(172.dp)
-                                .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp))
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .clickable(enabled = !isScanningQr) { openQrScanner() }
                                 .padding(14.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -593,9 +616,9 @@ fun HouseholdSetupScreen(
                                     modifier = Modifier.size(44.dp)
                                 )
                                 Text(
-                                    text = "Camera or Screenshot",
+                                    text = "Tap to Scan QR",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.78f)
+                                    color = Color.White.copy(alpha = 0.84f)
                                 )
                             }
                         }
@@ -604,21 +627,7 @@ fun HouseholdSetupScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             OutlinedButton(
-                                onClick = {
-                                    val granted = ContextCompat.checkSelfPermission(
-                                        context,
-                                        Manifest.permission.CAMERA
-                                    ) == PackageManager.PERMISSION_GRANTED
-                                    if (granted) {
-                                        val dir = File(context.cacheDir, "captures").apply { mkdirs() }
-                                        val file = File(dir, "qr_${System.currentTimeMillis()}.jpg")
-                                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                                        qrCameraUri = uri
-                                        qrTakePicture.launch(uri)
-                                    } else {
-                                        qrCameraPermission.launch(Manifest.permission.CAMERA)
-                                    }
-                                },
+                                onClick = { openQrScanner() },
                                 enabled = !isScanningQr,
                                 border = androidx.compose.foundation.BorderStroke(1.dp, AmberGold.copy(alpha = 0.7f)),
                                 modifier = Modifier
@@ -714,5 +723,24 @@ fun HouseholdSetupScreen(
                 }
             }
         }
+    }
+
+    if (showLiveScanner) {
+        LiveQrScannerModal(
+            onCodeDetected = { detected ->
+                inviteCode = detected
+                qrStatus = "Detected invite code: $detected"
+                showLiveScanner = false
+            },
+            onPickPhoto = {
+                qrPhotoPicker.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            },
+            onTakeSnapshotFallback = {
+                launchCameraSnapshotFallback()
+            },
+            onDismiss = { showLiveScanner = false }
+        )
     }
 }

@@ -590,11 +590,17 @@ class AiCoPilotRepository {
 
     suspend fun extractInviteCodeFromImage(bitmap: Bitmap): Result<String> {
         return try {
-            val scaled = scaleBitmapForAi(bitmap)
+            // 1. Deterministic on-device QR decoding (ML Kit + ZXing)
+            com.example.share.InviteQrCodec.decodeInviteCodeFromBitmap(bitmap)?.let { decoded ->
+                return Result.success(decoded)
+            }
+
+            // 2. Fallback to Gemini OCR when image shows printed/handwritten 6-char text
+            val scaled = scaleBitmapForAi(com.example.share.InviteQrCodec.ensureSoftwareBitmap(bitmap))
             val prompt = content {
                 image(scaled)
                 text(
-                    "Decode the QR code or read the 6-character OurHome invite code (letters and digits only) from this image. " +
+                    "Read the 6-character OurHome invite code (letters and digits only) or decode any QR code visible in this image. " +
                         "Return ONLY the 6-character uppercase code, or NONE if no code is present."
                 )
             }
@@ -605,7 +611,7 @@ class AiCoPilotRepository {
             if (match != null && match != "NONE") {
                 Result.success(match)
             } else {
-                Result.failure(IllegalArgumentException("No 6-character household invite code was detected in this image."))
+                Result.failure(IllegalArgumentException("No valid QR code or 6-character invite code was detected. Try holding steady or entering the code manually."))
             }
         } catch (e: TimeoutCancellationException) {
             Result.failure(Exception("QR code scan timed out. Please try again."))
@@ -618,11 +624,12 @@ class AiCoPilotRepository {
     }
 
     private fun scaleBitmapForAi(bitmap: Bitmap, maxDim: Int = 1600): Bitmap {
-        if (bitmap.width <= maxDim && bitmap.height <= maxDim) return bitmap
-        val ratio = minOf(maxDim.toFloat() / bitmap.width, maxDim.toFloat() / bitmap.height)
-        val w = (bitmap.width * ratio).toInt().coerceAtLeast(1)
-        val h = (bitmap.height * ratio).toInt().coerceAtLeast(1)
-        return Bitmap.createScaledBitmap(bitmap, w, h, true)
+        val safeBitmap = com.example.share.InviteQrCodec.ensureSoftwareBitmap(bitmap)
+        if (safeBitmap.width <= maxDim && safeBitmap.height <= maxDim) return safeBitmap
+        val ratio = minOf(maxDim.toFloat() / safeBitmap.width, maxDim.toFloat() / safeBitmap.height)
+        val w = (safeBitmap.width * ratio).toInt().coerceAtLeast(1)
+        val h = (safeBitmap.height * ratio).toInt().coerceAtLeast(1)
+        return Bitmap.createScaledBitmap(safeBitmap, w, h, true)
     }
 
     companion object {

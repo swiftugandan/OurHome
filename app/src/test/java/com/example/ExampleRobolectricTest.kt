@@ -1,12 +1,17 @@
 package com.example
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.AiCoPilotRepository
 import com.example.model.HouseholdCategory
 import com.example.model.ModuleType
 import com.example.model.TaskPriority
+import com.example.share.InviteQrCodec
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -97,5 +102,49 @@ class ExampleRobolectricTest {
     assertEquals("Pay swim club fee", singleFallback[0].title)
     assertEquals(TaskPriority.URGENT, singleFallback[0].priority)
     assertEquals("Maya", singleFallback[0].beneficiaryName)
+  }
+
+  @Test
+  fun `invite QR code encodes and decodes round-trip cleanly`() {
+    val code = "H7K9M2"
+    val matrix = InviteQrCodec.encodeMatrix(code)
+    assertNotNull("Expected valid QR BitMatrix", matrix)
+    val qr = matrix!!
+
+    val quiet = 4
+    val scale = 8
+    val totalPx = (qr.width + quiet * 2) * scale
+    val pixels = IntArray(totalPx * totalPx) { Color.WHITE }
+    val dark = Color.rgb(0x16, 0x3D, 0x3B)
+
+    for (y in 0 until qr.height) {
+      for (x in 0 until qr.width) {
+        if (qr.get(x, y)) {
+          val startX = (x + quiet) * scale
+          val startY = (y + quiet) * scale
+          for (dy in 0 until scale) {
+            val rowOffset = (startY + dy) * totalPx
+            for (dx in 0 until scale) {
+              pixels[rowOffset + startX + dx] = dark
+            }
+          }
+        }
+      }
+    }
+
+    val bitmap = Bitmap.createBitmap(totalPx, totalPx, Bitmap.Config.ARGB_8888)
+    bitmap.setPixels(pixels, 0, totalPx, 0, 0, totalPx, totalPx)
+
+    val decoded = InviteQrCodec.decodeWithZxing(bitmap)
+    assertEquals(code, decoded)
+  }
+
+  @Test
+  fun `extractInviteCodeFromRawPayload handles plain codes and deep links`() {
+    assertEquals("ABC123", InviteQrCodec.extractInviteCodeFromRawPayload("abc123"))
+    assertEquals("XY9Z42", InviteQrCodec.extractInviteCodeFromRawPayload("ourhome://join?code=xy9z42"))
+    assertEquals("QW78RT", InviteQrCodec.extractInviteCodeFromRawPayload("https://ourhome.app/join/qw78rt"))
+    assertNull(InviteQrCodec.extractInviteCodeFromRawPayload("NONE"))
+    assertNull(InviteQrCodec.extractInviteCodeFromRawPayload(""))
   }
 }

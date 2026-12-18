@@ -40,6 +40,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,6 +63,7 @@ import coil.compose.AsyncImage
 import com.example.model.HouseholdCategory
 import com.example.model.TaskPriority
 import com.example.model.TaskStatus
+import com.example.share.InviteQrCodec
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.AmberGoldSoft
 import com.example.ui.theme.CoralUrgent
@@ -323,12 +325,8 @@ fun InviteQrMatrixCanvas(
     inviteCode: String,
     modifier: Modifier = Modifier
 ) {
+    val matrix = remember(inviteCode) { InviteQrCodec.encodeMatrix(inviteCode) }
     Canvas(modifier = modifier) {
-        val gridSize = 21
-        val cell = size.minDimension / gridSize.toFloat()
-        val padX = (size.width - cell * gridSize) / 2f
-        val padY = (size.height - cell * gridSize) / 2f
-
         // White QR quiet background
         drawRoundRect(
             color = Color.White,
@@ -337,50 +335,31 @@ fun InviteQrMatrixCanvas(
             cornerRadius = CornerRadius(24f, 24f)
         )
 
-        fun drawFinder(gx: Int, gy: Int) {
-            for (r in 0..6) {
-                for (c in 0..6) {
-                    val isBorder = r == 0 || r == 6 || c == 0 || c == 6
-                    val isCenter = r in 2..4 && c in 2..4
-                    if (isBorder || isCenter) {
+        if (matrix != null) {
+            val quietModules = 4f
+            val totalWidth = matrix.width + quietModules * 2f
+            val totalHeight = matrix.height + quietModules * 2f
+            val cell = minOf(size.width / totalWidth, size.height / totalHeight)
+            val startX = (size.width - matrix.width * cell) / 2f
+            val startY = (size.height - matrix.height * cell) / 2f
+            val moduleSize = Size(cell + 0.6f, cell + 0.6f)
+
+            for (y in 0 until matrix.height) {
+                for (x in 0 until matrix.width) {
+                    if (matrix.get(x, y)) {
                         drawRect(
                             color = ForestTeal,
-                            topLeft = Offset(padX + (gx + c) * cell, padY + (gy + r) * cell),
-                            size = Size(cell * 0.94f, cell * 0.94f)
+                            topLeft = Offset(startX + x * cell, startY + y * cell),
+                            size = moduleSize
                         )
                     }
                 }
             }
         }
 
-        drawFinder(1, 1)
-        drawFinder(gridSize - 8, 1)
-        drawFinder(1, gridSize - 8)
-
-        // Deterministic matrix encoding invite code bits
-        val seedBytes = inviteCode.toByteArray()
-        var state = seedBytes.fold(0x5A3C9617) { acc, b -> acc * 31 + b.toInt() }
-        for (r in 1 until gridSize - 1) {
-            for (c in 1 until gridSize - 1) {
-                val inTopLeft = r in 1..8 && c in 1..8
-                val inTopRight = r in 1..8 && c in (gridSize - 9)..(gridSize - 2)
-                val inBottomLeft = r in (gridSize - 9)..(gridSize - 2) && c in 1..8
-                if (!inTopLeft && !inTopRight && !inBottomLeft) {
-                    state = state * 1664525 + 1013904223
-                    if ((state ushr 16) and 1 == 1) {
-                        drawRect(
-                            color = ForestTeal,
-                            topLeft = Offset(padX + c * cell, padY + r * cell),
-                            size = Size(cell * 0.92f, cell * 0.92f)
-                        )
-                    }
-                }
-            }
-        }
-
-        // Amber gold corner brackets matching OurHome aesthetic
-        val bracketLen = size.minDimension * 0.14f
-        val strokeW = 8f
+        // Amber gold corner brackets outside the 4-module quiet zone
+        val bracketLen = size.minDimension * 0.12f
+        val strokeW = 7f
         drawRect(AmberGold, Offset(0f, 0f), Size(bracketLen, strokeW))
         drawRect(AmberGold, Offset(0f, 0f), Size(strokeW, bracketLen))
         drawRect(AmberGold, Offset(size.width - bracketLen, 0f), Size(bracketLen, strokeW))
