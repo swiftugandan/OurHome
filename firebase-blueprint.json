@@ -1,0 +1,428 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated household user profile and active household reference.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown to household members."
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address (private to user)."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional profile avatar URL."
+        },
+        "activeHouseholdId": {
+          "type": "string",
+          "description": "ID of the currently active household."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "HouseholdInvite": {
+      "title": "HouseholdInvite",
+      "description": "6-character invite code lookup record mapping an invite code to a household.",
+      "type": "object",
+      "properties": {
+        "inviteCode": {
+          "type": "string",
+          "description": "6-character uppercase alphanumeric invite code."
+        },
+        "householdId": {
+          "type": "string",
+          "description": "Target household document ID."
+        },
+        "householdName": {
+          "type": "string",
+          "description": "Display name of the household."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the household owner."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["inviteCode", "householdId", "householdName", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Household": {
+      "title": "Household",
+      "description": "Shared household workspace coordinating tasks, routines, values, and backup settings.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Household name (e.g. The Swift Family)."
+        },
+        "inviteCode": {
+          "type": "string",
+          "description": "Active 6-character uppercase invite code."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Creator UID."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "List of member UIDs belonging to this household."
+        },
+        "adminUids": {
+          "type": "array",
+          "description": "List of admin UIDs allowed to manage household settings and roles."
+        },
+        "sheetSyncEnabled": {
+          "type": "boolean",
+          "description": "Whether automated daily spreadsheet backup is enabled."
+        },
+        "lastSheetSyncAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last spreadsheet export timestamp."
+        },
+        "inactivityReminderHours": {
+          "type": "integer",
+          "description": "Hours before sending an inactivity reminder."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["name", "inviteCode", "ownerId", "memberUids", "adminUids", "sheetSyncEnabled", "inactivityReminderHours", "createdAt", "updatedAt"]
+    },
+    "HouseholdMember": {
+      "title": "HouseholdMember",
+      "description": "Member directory entry with role-based access level.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Member display name."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional avatar URL."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["ADMIN", "MEMBER", "READ_ONLY"],
+          "description": "Member role within the household."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Denormalized household member UIDs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "displayName", "role", "memberUids", "createdAt", "updatedAt"]
+    },
+    "Beneficiary": {
+      "title": "Beneficiary",
+      "description": "Dynamic beneficiary (child, adult, pet, property, or whole family).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Beneficiary display name."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["CHILD", "ADULT", "PET", "PROPERTY", "FAMILY"],
+          "description": "Type of beneficiary."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional helpful context (allergies, school year, property details)."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Denormalized household member UIDs."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "Creator UID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "type", "memberUids", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ProviderTemplate": {
+      "title": "ProviderTemplate",
+      "description": "Reusable household provider profile pre-populating execution context.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Provider name (e.g. School, Swim Club, Music Teacher)."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["SCHOOL_CLUBS", "MUSIC_CREATIVE", "HOLIDAYS_EVENTS", "FINANCE_LEGAL", "CHILD_DEVELOPMENT", "HEALTH_MEDICAL", "HOME_MAINTENANCE", "GENERAL"]
+        },
+        "portalUrl": {
+          "type": "string"
+        },
+        "contactName": {
+          "type": "string"
+        },
+        "contactPhone": {
+          "type": "string"
+        },
+        "contactEmail": {
+          "type": "string"
+        },
+        "vaultTag": {
+          "type": "string"
+        },
+        "referenceCode": {
+          "type": "string"
+        },
+        "defaultInstructions": {
+          "type": "string"
+        },
+        "memberUids": {
+          "type": "array"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "category", "memberUids", "createdBy", "createdAt", "updatedAt"]
+    },
+    "HouseholdItem": {
+      "title": "HouseholdItem",
+      "description": "Unified household task, admin routine, or value/growth goal with rich execution context.",
+      "type": "object",
+      "properties": {
+        "householdId": {
+          "type": "string"
+        },
+        "moduleType": {
+          "type": "string",
+          "enum": ["TODO", "ROUTINE", "VALUE"]
+        },
+        "title": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["NOT_STARTED", "IN_PROGRESS", "WAITING_ON_REPLY", "COMPLETED"]
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["LOW", "MEDIUM", "HIGH", "URGENT"]
+        },
+        "category": {
+          "type": "string",
+          "enum": ["SCHOOL_CLUBS", "MUSIC_CREATIVE", "HOLIDAYS_EVENTS", "FINANCE_LEGAL", "CHILD_DEVELOPMENT", "HEALTH_MEDICAL", "HOME_MAINTENANCE", "GENERAL"]
+        },
+        "assigneeUid": {
+          "type": "string"
+        },
+        "assigneeName": {
+          "type": "string"
+        },
+        "beneficiaryId": {
+          "type": "string"
+        },
+        "beneficiaryName": {
+          "type": "string"
+        },
+        "providerId": {
+          "type": "string"
+        },
+        "providerName": {
+          "type": "string"
+        },
+        "dueDateMillis": {
+          "type": "integer"
+        },
+        "cutoffRule": {
+          "type": "string"
+        },
+        "reminderLeadHours": {
+          "type": "integer"
+        },
+        "recurrenceCadence": {
+          "type": "string"
+        },
+        "goalProgressCurrent": {
+          "type": "integer"
+        },
+        "goalProgressTarget": {
+          "type": "integer"
+        },
+        "portalUrl": {
+          "type": "string"
+        },
+        "contactName": {
+          "type": "string"
+        },
+        "contactPhone": {
+          "type": "string"
+        },
+        "contactEmail": {
+          "type": "string"
+        },
+        "vaultTag": {
+          "type": "string"
+        },
+        "referenceCode": {
+          "type": "string"
+        },
+        "instructionsMarkdown": {
+          "type": "string"
+        },
+        "waitingSinceMillis": {
+          "type": "integer"
+        },
+        "memberUids": {
+          "type": "array"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["householdId", "moduleType", "title", "status", "priority", "category", "beneficiaryName", "reminderLeadHours", "goalProgressCurrent", "goalProgressTarget", "memberUids", "createdBy", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Household activity, cutoff alert, reassignment notice, or AI follow-up suggestion.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["CUTOFF", "REASSIGNED", "COMPLETED", "AI_SUGGESTION", "FOLLOW_UP", "INACTIVITY"]
+        },
+        "title": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "relatedItemId": {
+          "type": "string"
+        },
+        "targetUid": {
+          "type": "string"
+        },
+        "read": {
+          "type": "boolean"
+        },
+        "memberUids": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["type", "title", "body", "read", "memberUids", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and active household membership."
+    },
+    "/household_invites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/HouseholdInvite" },
+      "description": "6-character invite code lookup records."
+    },
+    "/households/{householdId}": {
+      "schema": { "$ref": "#/entities/Household" },
+      "description": "Shared household workspaces."
+    },
+    "/households/{householdId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/HouseholdMember" },
+      "description": "Household member directory and roles."
+    },
+    "/households/{householdId}/beneficiaries/{beneficiaryId}": {
+      "schema": { "$ref": "#/entities/Beneficiary" },
+      "description": "Household beneficiaries (children, pets, properties, whole family)."
+    },
+    "/households/{householdId}/providers/{providerId}": {
+      "schema": { "$ref": "#/entities/ProviderTemplate" },
+      "description": "Saved household provider templates."
+    },
+    "/households/{householdId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/HouseholdItem" },
+      "description": "Household To-Dos, Admin Routines, and Values & Growth items."
+    },
+    "/households/{householdId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "Household cutoff alerts, reassignment notices, and AI suggestions."
+    }
+  }
+}

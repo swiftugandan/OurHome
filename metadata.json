@@ -1,0 +1,6 @@
+{
+  "name": "OurHome",
+  "description": "Shared household operations app eliminating single-point-of-failure family admin with AI capture, execution cards, routines, values, and sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,436 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Global Hardened Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidInviteCode(code) {
+      return code is string && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    function isValidUidList(list) {
+      return list is list && list.size() >= 1 && list.size() <= 20 && list[0] is string;
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidOptionalInt(data, key) {
+      return !(key in data) || data[key] is int;
+    }
+
+    function isHouseholdMember(householdId) {
+      return exists(/databases/$(database)/documents/households/$(householdId)) &&
+             request.auth.uid in get(/databases/$(database)/documents/households/$(householdId)).data.memberUids;
+    }
+
+    function isHouseholdAdmin(householdId) {
+      return exists(/databases/$(database)/documents/households/$(householdId)) &&
+             request.auth.uid in get(/databases/$(database)/documents/households/$(householdId)).data.adminUids;
+    }
+
+    function isWriterRole(householdId) {
+      let memberPath = /databases/$(database)/documents/households/$(householdId)/members/$(request.auth.uid);
+      return isHouseholdMember(householdId) &&
+             (!exists(memberPath) || get(memberPath).data.role in ['ADMIN', 'MEMBER']);
+    }
+
+    // 3. Entity Validators
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             isValidOptionalString(data, 'email', 160) &&
+             isValidOptionalString(data, 'photoUrl', 500) &&
+             isValidOptionalString(data, 'activeHouseholdId', 128) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidHouseholdInvite(data) {
+      return isValidInviteCode(data.inviteCode) &&
+             isValidId(data.householdId) &&
+             data.householdName is string && data.householdName.size() >= 1 && data.householdName.size() <= 80 &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidHousehold(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             isValidInviteCode(data.inviteCode) &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             isValidUidList(data.memberUids) &&
+             isValidUidList(data.adminUids) &&
+             data.sheetSyncEnabled is bool &&
+             data.inactivityReminderHours is int && data.inactivityReminderHours >= 1 && data.inactivityReminderHours <= 720 &&
+             (!('lastSheetSyncAt' in data) || (data.lastSheetSyncAt is timestamp && data.lastSheetSyncAt <= request.time)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidHouseholdMember(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             isValidOptionalString(data, 'photoUrl', 500) &&
+             data.role in ['ADMIN', 'MEMBER', 'READ_ONLY'] &&
+             isValidUidList(data.memberUids) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBeneficiary(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.type in ['CHILD', 'ADULT', 'PET', 'PROPERTY', 'FAMILY'] &&
+             isValidOptionalString(data, 'notes', 500) &&
+             isValidUidList(data.memberUids) &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidProviderTemplate(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.category in [
+               'SCHOOL_CLUBS', 'MUSIC_CREATIVE', 'HOLIDAYS_EVENTS', 'FINANCE_LEGAL',
+               'CHILD_DEVELOPMENT', 'HEALTH_MEDICAL', 'HOME_MAINTENANCE', 'GENERAL'
+             ] &&
+             isValidOptionalString(data, 'portalUrl', 500) &&
+             isValidOptionalString(data, 'contactName', 100) &&
+             isValidOptionalString(data, 'contactPhone', 40) &&
+             isValidOptionalString(data, 'contactEmail', 160) &&
+             isValidOptionalString(data, 'vaultTag', 160) &&
+             isValidOptionalString(data, 'referenceCode', 100) &&
+             isValidOptionalString(data, 'defaultInstructions', 2000) &&
+             isValidUidList(data.memberUids) &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidHouseholdItem(data) {
+      return isValidId(data.householdId) &&
+             data.moduleType in ['TODO', 'ROUTINE', 'VALUE'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.status in ['NOT_STARTED', 'IN_PROGRESS', 'WAITING_ON_REPLY', 'COMPLETED'] &&
+             data.priority in ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] &&
+             data.category in [
+               'SCHOOL_CLUBS', 'MUSIC_CREATIVE', 'HOLIDAYS_EVENTS', 'FINANCE_LEGAL',
+               'CHILD_DEVELOPMENT', 'HEALTH_MEDICAL', 'HOME_MAINTENANCE', 'GENERAL'
+             ] &&
+             isValidOptionalString(data, 'assigneeUid', 128) &&
+             isValidOptionalString(data, 'assigneeName', 80) &&
+             isValidOptionalString(data, 'beneficiaryId', 128) &&
+             data.beneficiaryName is string && data.beneficiaryName.size() >= 1 && data.beneficiaryName.size() <= 80 &&
+             isValidOptionalString(data, 'providerId', 128) &&
+             isValidOptionalString(data, 'providerName', 100) &&
+             isValidOptionalInt(data, 'dueDateMillis') &&
+             isValidOptionalString(data, 'cutoffRule', 160) &&
+             data.reminderLeadHours is int && data.reminderLeadHours >= 0 && data.reminderLeadHours <= 168 &&
+             isValidOptionalString(data, 'recurrenceCadence', 40) &&
+             data.goalProgressCurrent is int && data.goalProgressCurrent >= 0 && data.goalProgressCurrent <= 1000 &&
+             data.goalProgressTarget is int && data.goalProgressTarget >= 1 && data.goalProgressTarget <= 1000 &&
+             isValidOptionalString(data, 'portalUrl', 500) &&
+             isValidOptionalString(data, 'contactName', 100) &&
+             isValidOptionalString(data, 'contactPhone', 40) &&
+             isValidOptionalString(data, 'contactEmail', 160) &&
+             isValidOptionalString(data, 'vaultTag', 160) &&
+             isValidOptionalString(data, 'referenceCode', 100) &&
+             isValidOptionalString(data, 'instructionsMarkdown', 4000) &&
+             isValidOptionalInt(data, 'waitingSinceMillis') &&
+             isValidUidList(data.memberUids) &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidNotification(data) {
+      return data.type in ['CUTOFF', 'REASSIGNED', 'COMPLETED', 'AI_SUGGESTION', 'FOLLOW_UP', 'INACTIVITY'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 500 &&
+             isValidOptionalString(data, 'relatedItemId', 128) &&
+             isValidOptionalString(data, 'targetUid', 128) &&
+             data.read is bool &&
+             isValidUidList(data.memberUids) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // 4. Collection Rules
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'activeHouseholdId', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'activeHouseholdId', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /household_invites/{inviteCode} {
+      allow get: if isSignedIn() && isValidInviteCode(inviteCode);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+                       isValidInviteCode(inviteCode) &&
+                       incoming().inviteCode == inviteCode &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().keys().hasAll(['inviteCode', 'householdId', 'householdName', 'ownerId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['inviteCode', 'householdId', 'householdName', 'ownerId', 'createdAt', 'updatedAt']) &&
+                       isValidHouseholdInvite(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidInviteCode(inviteCode) &&
+                       existing().ownerId == request.auth.uid &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidHouseholdInvite(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['householdName', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidInviteCode(inviteCode) && existing().ownerId == request.auth.uid;
+    }
+
+    match /households/{householdId} {
+      allow get: if isSignedIn() && isValidId(householdId) && request.auth.uid in existing().memberUids;
+      allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(householdId) &&
+                       incoming().ownerId == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       request.auth.uid in incoming().adminUids &&
+                       incoming().keys().hasAll(['name', 'inviteCode', 'ownerId', 'memberUids', 'adminUids', 'sheetSyncEnabled', 'inactivityReminderHours', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'inviteCode', 'ownerId', 'memberUids', 'adminUids', 'sheetSyncEnabled', 'lastSheetSyncAt', 'inactivityReminderHours', 'createdAt', 'updatedAt']) &&
+                       isValidHousehold(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(householdId) &&
+                       isValidHousehold(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().ownerId in incoming().memberUids &&
+                       incoming().ownerId in incoming().adminUids &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action: Admin updates household settings, members, or invite code
+                         (request.auth.uid in existing().adminUids &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'inviteCode', 'memberUids', 'adminUids', 'sheetSyncEnabled', 'lastSheetSyncAt', 'inactivityReminderHours', 'updatedAt'])) ||
+                         // Action: Member records spreadsheet export sync timestamp
+                         (request.auth.uid in existing().memberUids &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['lastSheetSyncAt', 'updatedAt'])) ||
+                         // Action: New member joins via valid invite code
+                         (!(request.auth.uid in existing().memberUids) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+                          incoming().memberUids.hasAll(existing().memberUids) &&
+                          incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                          request.auth.uid in incoming().memberUids &&
+                          exists(/databases/$(database)/documents/household_invites/$(existing().inviteCode)) &&
+                          get(/databases/$(database)/documents/household_invites/$(existing().inviteCode)).data.householdId == householdId)
+                       );
+
+      allow delete: if isSignedIn() && isValidId(householdId) && existing().ownerId == request.auth.uid;
+
+      match /members/{memberUid} {
+        allow get: if isSignedIn() && isValidId(householdId) && isValidId(memberUid) && (request.auth.uid in existing().memberUids || isHouseholdMember(householdId));
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(householdId) &&
+                         isValidId(memberUid) &&
+                         incoming().keys().hasAll(['userId', 'displayName', 'role', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'displayName', 'photoUrl', 'role', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         isValidHouseholdMember(incoming()) &&
+                         incoming().userId == memberUid &&
+                         request.auth.uid in incoming().memberUids &&
+                         isHouseholdMember(householdId) && (
+                           (request.auth.uid == memberUid && incoming().role == 'ADMIN' && get(/databases/$(database)/documents/households/$(householdId)).data.ownerId == request.auth.uid) ||
+                           (request.auth.uid == memberUid && incoming().role == 'MEMBER') ||
+                           (isHouseholdAdmin(householdId))
+                         );
+
+        allow update: if isSignedIn() &&
+                         isValidId(householdId) &&
+                         isValidId(memberUid) &&
+                         isValidHouseholdMember(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt && (
+                           (isHouseholdAdmin(householdId) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName', 'photoUrl', 'memberUids', 'updatedAt'])) ||
+                           (request.auth.uid == memberUid &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'updatedAt'])) ||
+                           (isHouseholdMember(householdId) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']))
+                         );
+
+        allow delete: if isSignedIn() &&
+                         isValidId(householdId) &&
+                         isValidId(memberUid) &&
+                         isHouseholdAdmin(householdId) &&
+                         memberUid != get(/databases/$(database)/documents/households/$(householdId)).data.ownerId;
+      }
+
+      match /beneficiaries/{beneficiaryId} {
+        allow get: if isSignedIn() && isValidId(householdId) && isValidId(beneficiaryId) && (request.auth.uid in existing().memberUids || isHouseholdMember(householdId));
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(householdId) &&
+                         isValidId(beneficiaryId) &&
+                         incoming().keys().hasAll(['name', 'type', 'memberUids', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'type', 'notes', 'memberUids', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidBeneficiary(incoming()) &&
+                         incoming().createdBy == request.auth.uid &&
+                         request.auth.uid in incoming().memberUids &&
+                         isWriterRole(householdId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(householdId) &&
+                         isValidId(beneficiaryId) &&
+                         isValidBeneficiary(incoming()) &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt && (
+                           (isWriterRole(householdId) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'type', 'notes', 'memberUids', 'updatedAt'])) ||
+                           (isHouseholdMember(householdId) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']))
+                         );
+
+        allow delete: if isSignedIn() && isValidId(householdId) && isValidId(beneficiaryId) && isWriterRole(householdId);
+      }
+
+      match /providers/{providerId} {
+        allow get: if isSignedIn() && isValidId(householdId) && isValidId(providerId) && (request.auth.uid in existing().memberUids || isHouseholdMember(householdId));
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(householdId) &&
+                         isValidId(providerId) &&
+                         incoming().keys().hasAll(['name', 'category', 'memberUids', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'category', 'portalUrl', 'contactName', 'contactPhone', 'contactEmail', 'vaultTag', 'referenceCode', 'defaultInstructions', 'memberUids', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidProviderTemplate(incoming()) &&
+                         incoming().createdBy == request.auth.uid &&
+                         request.auth.uid in incoming().memberUids &&
+                         isWriterRole(householdId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(householdId) &&
+                         isValidId(providerId) &&
+                         isValidProviderTemplate(incoming()) &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt && (
+                           (isWriterRole(householdId) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'portalUrl', 'contactName', 'contactPhone', 'contactEmail', 'vaultTag', 'referenceCode', 'defaultInstructions', 'memberUids', 'updatedAt'])) ||
+                           (isHouseholdMember(householdId) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']))
+                         );
+
+        allow delete: if isSignedIn() && isValidId(householdId) && isValidId(providerId) && isWriterRole(householdId);
+      }
+
+      match /items/{itemId} {
+        allow get: if isSignedIn() && isValidId(householdId) && isValidId(itemId) && (request.auth.uid in existing().memberUids || isHouseholdMember(householdId));
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(householdId) &&
+                         isValidId(itemId) &&
+                         incoming().keys().hasAll(['householdId', 'moduleType', 'title', 'status', 'priority', 'category', 'beneficiaryName', 'reminderLeadHours', 'goalProgressCurrent', 'goalProgressTarget', 'memberUids', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'householdId', 'moduleType', 'title', 'status', 'priority', 'category',
+                           'assigneeUid', 'assigneeName', 'beneficiaryId', 'beneficiaryName',
+                           'providerId', 'providerName', 'dueDateMillis', 'cutoffRule',
+                           'reminderLeadHours', 'recurrenceCadence', 'goalProgressCurrent',
+                           'goalProgressTarget', 'portalUrl', 'contactName', 'contactPhone',
+                           'contactEmail', 'vaultTag', 'referenceCode', 'instructionsMarkdown',
+                           'waitingSinceMillis', 'memberUids', 'createdBy', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidHouseholdItem(incoming()) &&
+                         incoming().householdId == householdId &&
+                         incoming().createdBy == request.auth.uid &&
+                         request.auth.uid in incoming().memberUids &&
+                         isWriterRole(householdId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(householdId) &&
+                         isValidId(itemId) &&
+                         isValidHouseholdItem(incoming()) &&
+                         incoming().householdId == existing().householdId &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         isWriterRole(householdId) && (
+                           // Action: Status or goal progress update
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'waitingSinceMillis', 'goalProgressCurrent', 'updatedAt']) ||
+                           // Action: Reassign item
+                           incoming().diff(existing()).affectedKeys().hasOnly(['assigneeUid', 'assigneeName', 'updatedAt']) ||
+                           // Action: Sync member UIDs
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) ||
+                           // Action: Full item details edit
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'moduleType', 'title', 'status', 'priority', 'category',
+                             'assigneeUid', 'assigneeName', 'beneficiaryId', 'beneficiaryName',
+                             'providerId', 'providerName', 'dueDateMillis', 'cutoffRule',
+                             'reminderLeadHours', 'recurrenceCadence', 'goalProgressCurrent',
+                             'goalProgressTarget', 'portalUrl', 'contactName', 'contactPhone',
+                             'contactEmail', 'vaultTag', 'referenceCode', 'instructionsMarkdown',
+                             'waitingSinceMillis', 'memberUids', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isSignedIn() && isValidId(householdId) && isValidId(itemId) && isWriterRole(householdId);
+      }
+
+      match /notifications/{notifId} {
+        allow get: if isSignedIn() && isValidId(householdId) && isValidId(notifId) && (request.auth.uid in existing().memberUids || isHouseholdMember(householdId));
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(householdId) &&
+                         isValidId(notifId) &&
+                         incoming().keys().hasAll(['type', 'title', 'body', 'read', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['type', 'title', 'body', 'relatedItemId', 'targetUid', 'read', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         isValidNotification(incoming()) &&
+                         request.auth.uid in incoming().memberUids &&
+                         isHouseholdMember(householdId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(householdId) &&
+                         isValidId(notifId) &&
+                         isValidNotification(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isHouseholdMember(householdId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['read', 'memberUids', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(householdId) && isValidId(notifId) && isWriterRole(householdId);
+      }
+    }
+  }
+}
